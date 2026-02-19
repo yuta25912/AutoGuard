@@ -1,0 +1,17 @@
+{
+    "id": "AutoGuard",
+    "name": "AutoGuard",
+    "version": "1.0.0",
+    "author": "yuta25912",
+    "minAppVersion": "1.0.0",
+    "uuid": "896cd08f-da7d-47ce-bfda-1d1c7e52999f",
+    "description": "NGワード検出・警告管理・招待リンク検出など、サーバーの治安を自動で守るモデレーションブロックを追加します。",
+    "icon": "🛡️",
+    "tags": [
+        "utility",
+        "moderation"
+    ],
+    "affectsStyle": false,
+    "affectsBlocks": true,
+    "repo": "https://github.com/yuta25912/AutoGuard"
+}
