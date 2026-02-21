@@ -19,6 +19,38 @@ class Plugin {
     registerBlocks() {
         if (typeof Blockly === 'undefined') return;
 
+        const addAutoGuardData = () => {
+            if (Blockly.Python) {
+                if (!Blockly.Python.definitions_) Blockly.Python.definitions_ = {};
+                Blockly.Python.definitions_['import_ag_init'] = [
+                    'import json, os',
+'def save_ag_data():',
+'    try:',
+'        with open("autoguard_data.json", "w", encoding="utf-8") as f:',
+'            json.dump({"warn": bot._warn_data, "ng": bot._ng_words}, f, ensure_ascii=False, indent=4)',
+'    except Exception as e:',
+'        print(f"[AutoGuard ERROR] Failed to save data: {e}")',
+                    '',
+                    'if not hasattr(bot, "_warn_data"):',
+                    '    if os.path.exists("autoguard_data.json"):',
+                    '        try:',
+                    '            with open("autoguard_data.json", "r", encoding="utf-8") as f:',
+                    '                _loaded = json.load(f)',
+                    '                # キーが文字列になるため int に変換しつつ復元',
+                    '                bot._warn_data = {int(k): v for k, v in _loaded.get("warn", {}).items()}',
+                    '                bot._ng_words = _loaded.get("ng", [])',
+                    '        except Exception:',
+                    '            bot._warn_data = {}',
+                    '            bot._ng_words = []',
+                    '    else:',
+                    '        bot._warn_data = {}',
+                    '        bot._ng_words = []',
+                    '_warn_data = bot._warn_data',
+                    '_ng_words = bot._ng_words'
+                ].join('\n');
+            }
+        };
+
         const registerGenerator = (id, fn) => {
             if (Blockly.Python) {
                 if (Blockly.Python.forBlock) Blockly.Python.forBlock[id] = fn;
@@ -38,6 +70,7 @@ class Plugin {
             }
         };
         registerGenerator('ag_contains_ng_word', (block) => {
+            addAutoGuardData();
             const text = Blockly.Python.valueToCode(block, 'TEXT', 0) || '""';
             const ngList = Blockly.Python.valueToCode(block, 'NG_LIST', 0) || '[]';
             return [`any(w in ${text} for w in ${ngList})`, 0];
@@ -54,6 +87,7 @@ class Plugin {
             }
         };
         registerGenerator('ag_detect_invite', (block) => {
+            addAutoGuardData();
             if (Blockly.Python) Blockly.Python.definitions_['import_re'] = 'import re';
             const text = Blockly.Python.valueToCode(block, 'TEXT', 0) || '""';
             return [`bool(re.search(r"discord\\.gg/\\S+", ${text}))`, 0];
@@ -71,6 +105,7 @@ class Plugin {
             }
         };
         registerGenerator('ag_delete_message', (block) => {
+            addAutoGuardData();
             const msg = Blockly.Python.valueToCode(block, 'MESSAGE', 0) || 'None';
             return `
 if ${msg}:
@@ -95,6 +130,7 @@ if ${msg}:
             }
         };
         registerGenerator('ag_get_warn_count', (block) => {
+            addAutoGuardData();
             const userId = block.getFieldValue('USER_ID');
             return [`_warn_data.get(int(${userId}), 0)`, 0];
         });
@@ -116,6 +152,7 @@ if ${msg}:
             }
         };
         registerGenerator('ag_set_warn', (block) => {
+            addAutoGuardData();
             const userId = block.getFieldValue('USER_ID');
             const count = block.getFieldValue('COUNT');
             const notify = block.getFieldValue('NOTIFY');
@@ -128,6 +165,7 @@ if _warn_user:
         pass` : '';
             return `
 _warn_data[int(${userId})] = int(${count})${notifyCode}
+save_ag_data()
 `;
         });
 
@@ -145,8 +183,9 @@ _warn_data[int(${userId})] = int(${count})${notifyCode}
             }
         };
         registerGenerator('ag_reset_warn', (block) => {
+            addAutoGuardData();
             const userId = block.getFieldValue('USER_ID');
-            return `_warn_data[int(${userId})] = 0\n`;
+            return `_warn_data[int(${userId})] = 0\nsave_ag_data()\n`;
         });
 
         // 7. N回以上違反ユーザー取得
@@ -162,6 +201,7 @@ _warn_data[int(${userId})] = int(${count})${notifyCode}
             }
         };
         registerGenerator('ag_get_users_warn_gte', (block) => {
+            addAutoGuardData();
             const count = block.getFieldValue('COUNT');
             return [`[uid for uid, c in _warn_data.items() if c >= int(${count})]`, 0];
         });
@@ -179,20 +219,24 @@ _warn_data[int(${userId})] = int(${count})${notifyCode}
             }
         };
         registerGenerator('ag_get_users_warn_eq', (block) => {
+            addAutoGuardData();
             const count = block.getFieldValue('COUNT');
             return [`[uid for uid, c in _warn_data.items() if c == int(${count})]`, 0];
         });
 
-        // 9. NGワードリスト取得
+        // 9. NGワードリストを取得
         Blockly.Blocks['ag_get_ng_list'] = {
             init: function () {
                 this.appendDummyInput().appendField("📋 NGワードリストを取得する");
                 this.setOutput(true, "Array");
                 this.setColour(0);
-                this.setTooltip("現在のNGワードリストを返します。");
+                this.setTooltip("現在のNGワードリストを取得します。");
             }
         };
-        registerGenerator('ag_get_ng_list', () => [`_ng_words[:]`, 0]);
+        registerGenerator('ag_get_ng_list', () => {
+            addAutoGuardData();
+            return [`_ng_words[:]`, 0];
+        });
 
         // 10. NGワードリストに追加
         Blockly.Blocks['ag_add_ng_word'] = {
@@ -206,8 +250,9 @@ _warn_data[int(${userId})] = int(${count})${notifyCode}
             }
         };
         registerGenerator('ag_add_ng_word', (block) => {
+            addAutoGuardData();
             const word = Blockly.Python.valueToCode(block, 'WORD', 0) || '""';
-            return `_ng_words.append(${word})\n`;
+            return `_ng_words.append(${word})\nsave_ag_data()\n`;
         });
 
         // 11. NGワードリストから削除
@@ -222,10 +267,12 @@ _warn_data[int(${userId})] = int(${count})${notifyCode}
             }
         };
         registerGenerator('ag_remove_ng_word', (block) => {
+            addAutoGuardData();
             const word = Blockly.Python.valueToCode(block, 'WORD', 0) || '""';
             return `
 try:
     _ng_words.remove(${word})
+    save_ag_data()
 except ValueError:
     print(f"[AutoGuard ERROR] NGワード '{${word}}' はリストに存在しません。")
 `;
